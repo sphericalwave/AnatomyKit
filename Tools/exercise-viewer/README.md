@@ -38,5 +38,5 @@ down) and `props`. `clip` in the output is a plain `RigClip`, so an exercise's
 - Muscles stretch and bend but don't bulge. Fingers don't grip.
 - The obliques' flat tendons are trimmed where they cover the rectus abdominis.
 - Movement poses are hand-authored, and muscle roles and lines are `reviewed: false`.
-- No muscle data yet for `thoracic.lateralFlex`, `lumbar.rotate`, `wrist.ulnarDeviate`.
+- No muscle data yet for `thoracic.lateralFlex` or `wrist.ulnarDeviate`.
 - The built page contains Z-Anatomy geometry: CC BY-SA 4.0, credit shown in the page.
