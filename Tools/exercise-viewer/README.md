@@ -11,7 +11,7 @@ Inputs: the two Z-Anatomy `.blend` files (see `../zanatomy/README.md`).
 ```sh
 B=/Applications/Blender.app/Contents/MacOS/Blender; export OUT=~/dev/artifacts/z-anatomy/out
 ZANATOMY_BLEND=Z-Anatomy/Startup.blend $B --disable-autoexec -b Z-Biomechanics/Startup.blend --python export_body.py  # once, ~30 s
-python3 skin_body.py      # once, ~10 s; needs numpy + scipy
+python3 skin_body.py      # once, ~10 s; needs numpy, scipy, scikit-image
 python3 build_clips.py    # after editing movements
 python3 build_viewer.py   # -> $OUT/exercise-anatomy.html, one self-contained page
 ```
@@ -33,8 +33,16 @@ down) and `props`. `clip` in the output is a plain `RigClip`, so an exercise's
 - Muscles blend up to four bones they can attach to (`allowed` in `skin_body.py`). Helper
   bones half way across big joints, and along the forearm, stop them collapsing.
 
+## Look
+
+A smooth, faceless mannequin in a dark studio: primary red, secondary amber, line cyan.
+`skin_body.py` grows the mannequin around the muscles, in pieces, so it moves on the same
+bones. Its surface clears where a highlighted muscle lies just beneath and fogs with depth.
+"All muscles" and "Skeleton" show the anatomy itself.
+
 ## Limits
 
+- With the arms overhead or behind the head, a small seam shows at the mannequin's armpit.
 - Muscles stretch and bend but don't bulge. Fingers don't grip.
 - The obliques' flat tendons are trimmed where they cover the rectus abdominis.
 - Movement poses are hand-authored, and muscle roles and lines are `reviewed: false`.
