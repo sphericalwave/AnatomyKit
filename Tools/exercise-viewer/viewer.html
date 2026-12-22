@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exercise anatomy viewer</title>
+<meta name="claude:search" content="A 3D anatomical figure that performs exercises and single joint movements in a loop. Pick a movement, turn the figure, and switch between primary and secondary muscles, the myofascial lines (Anatomy Trains), or both. White stage, grey muscle figure with red and blue highlights.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101113);--ink:light-dark(#141414,#f1f1ef);--soft:light-dark(#5d5d5d,#a9a9a6);--rule:light-dark(#dcdcda,#303236);--fill:light-dark(#f3f3f1,#1b1d20);
+--prime:#d8432b;--second:#f0a08c;--line:#1f63d6;--tissue:#8db6f5}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:250px minmax(0,1fr) 300px;height:100%}
+nav,aside{overflow-y:auto;padding:18px 16px}
+nav{border-right:1px solid var(--rule)}aside{border-left:1px solid var(--rule)}
+h1{font-size:15px;font-weight:700;margin:0 0 12px}
+h2{font:800 26px/1.08 Archivo,sans-serif;font-stretch:112%;margin:0 0 14px;text-wrap:balance}
+h3{font-size:14px;font-weight:700;margin:20px 0 6px}
+p{margin:0 0 8px}small{font-size:13px;color:var(--soft)}
+input[type=search],select{width:100%;font:16px Archivo,sans-serif;color:inherit;background:var(--fill);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;min-height:44px}
+button{font:500 15px/1.2 Archivo,sans-serif;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--line);outline-offset:1px}
+nav button{display:block;width:100%;text-align:left;padding:10px;border-radius:8px;min-height:40px}
+nav button:hover{background:var(--fill)}nav button[aria-current=true]{background:var(--ink);color:var(--bg)}
+#pick{display:none}
+section{position:relative;display:flex;flex-direction:column}
+#stage{position:relative;flex:1;min-height:0;background:light-dark(#fff,#33363b)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);background:var(--bg)}#wait[hidden]{display:none}
+.bar{display:flex;gap:10px;align-items:center;padding:10px 16px;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--fill);border-radius:10px;padding:3px}
+.seg button{padding:0 14px;min-height:40px;border-radius:8px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:700}
+#play{min-width:76px;min-height:44px;background:var(--ink);color:var(--bg);border-radius:10px;font-weight:700}
+#scrub{flex:1;min-width:120px;height:44px;accent-color:var(--ink)}
+ul{list-style:none;margin:0;padding:0}li{padding:3px 0;display:flex;gap:9px;align-items:baseline}
+i{flex:none;width:12px;height:12px;border-radius:3px;display:inline-block;transform:translateY(1px)}
+#lines button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:9px 10px;border-radius:8px;min-height:40px;align-items:center}
+#lines button:hover{background:var(--fill)}#lines button[aria-pressed=true]{background:var(--line);color:#fff}#lines button[aria-pressed=true] small{color:#fff}
+#lines small{white-space:nowrap}
+footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--rule)}
+@media(max-width:1000px){html,body{height:auto}main{grid-template-columns:minmax(0,1fr);height:auto}nav{border:0;padding:14px 16px 4px}nav #list,nav #find{display:none}#pick{display:block}h1{margin-bottom:8px}#stage{height:min(62vh,115vw,680px);flex:none}aside{border:0;border-top:1px solid var(--rule)}}
+</style></head><body>
+<main>
+ <nav><h1>Exercise anatomy</h1><label><span hidden>Movement</span><select id="pick" aria-label="Movement"></select></label>
+  <input type="search" id="find" placeholder="Search movements" aria-label="Search movements"><div id="list"></div></nav>
+ <section>
+  <div class="bar"><div class="seg" id="mode" role="group" aria-label="Highlight"><button data-v="muscles">Muscles</button><button data-v="line">Line</button><button data-v="both">Both</button></div>
+   <div class="seg" id="rest" role="group" aria-label="Rest of the body"><button data-v="all">Whole body</button><button data-v="only">Only highlighted</button></div></div>
+  <div id="stage"><canvas id="c" aria-label="3D figure performing the movement. Drag to turn."></canvas><div id="wait">Unpacking the figure…</div></div>
+  <div class="bar"><button id="play">Pause</button><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position in the rep">
+   <div class="seg" id="view" role="group" aria-label="View"><button data-v="best">Best</button><button data-v="0">Front</button><button data-v="90">Side</button><button data-v="180">Back</button></div></div>
+ </section>
+ <aside><h2 id="name"></h2><div id="movers"></div>
+  <h3>Myofascial line</h3><div class="seg" id="side" role="group" aria-label="Side of the line"><button data-v="both">Both</button><button data-v="left">Left</button><button data-v="right">Right</button></div><div id="lines"></div>
+  <footer><small>Muscle roles and line routes come from AnatomyKit and are still a draft reading, not yet checked against the sources. Lines after Thomas Myers, Anatomy Trains.<br><br>Figure derived from Z-Anatomy by Gauthier Kervyn and contributors, <a href="https://creativecommons.org/licenses/by-sa/4.0/" style="color:inherit">CC BY-SA 4.0</a>, built on BodyParts3D, © The Database Center for Life Science, CC BY 4.0.</small></footer></aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script type="application/octet-stream" id="body-bin">__BODY__</script>
+<script>__POSE__</script>
+<script>
+{(async () => {
+  const D = __DATA__, { body, clips, muscles, lines, dirs, names } = D, $ = id => document.getElementById(id), wait = $("wait");
+  if (!window.THREE || !THREE.OrbitControls) { wait.textContent = "The 3D library didn't load. Check your connection and reload."; return; }
+  const store = { get: k => { try { return localStorage.getItem("anat-" + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem("anat-" + k, v); } catch {} } };
+
+  // ---------------------------------------------------------------- body
+  let buf;
+  try {
+    const bin = Uint8Array.from(atob($("body-bin").textContent.trim()), c => c.charCodeAt(0));
+    buf = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  } catch { wait.textContent = "This browser couldn't unpack the figure. Try a current Safari or Chrome."; return; }
+  const nv = body.verts, nt = body.tris, q16 = new Uint16Array(buf, 0, nv * 3), pos = new Float32Array(nv * 3);
+  for (let i = 0; i < nv * 3; i++) pos[i] = body.lo[i % 3] + q16[i] / 65535 * (body.hi[i % 3] - body.lo[i % 3]);
+  let o = nv * 6; const tris = new Uint32Array(buf.slice(o, o + nt * 12)); o += nt * 12;
+  const bi = new Uint8Array(buf, o, nv * 4); o += nv * 4; const bw = new Uint8Array(buf, o, nv * 4); o += nv * 4; const crease = new Int8Array(buf, o, nv);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(tris, 1)); geo.computeVertexNormals();
+  geo.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint16Array(bi), 4)); geo.setAttribute("skinWeight", new THREE.BufferAttribute(new Float32Array(bw).map(x => x / 255), 4));
+  const color = new THREE.BufferAttribute(new Float32Array(nv * 3), 3); geo.setAttribute("color", color);
+  const partOf = new Uint16Array(nv); body.parts.forEach((p, k) => { for (let i = p[4] * 3; i < (p[4] + p[5]) * 3; i++) partOf[tris[i]] = k; });
+
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xa4a9b2, 0.8));
+  for (const [i, ...p] of [[0.5, -1.5, 3, 3], [0.22, 2, 1, -2]]) { const l = new THREE.DirectionalLight(0xffffff, i); l.position.set(...p); scene.add(l); }
+  const mesh = new THREE.SkinnedMesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, skinning: true }));
+  mesh.frustumCulled = false;
+  const bones = body.rig.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; return b; });
+  mesh.bind(new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), new THREE.Matrix4()); scene.add(mesh);
+  const pose = makePoser(body);
+
+  // ---------------------------------------------------------------- props
+  const steel = new THREE.MeshLambertMaterial({ color: 0xb4b6ba }), dark = new THREE.MeshLambertMaterial({ color: 0x26272a }), props = new THREE.Group(); scene.add(props);
+  const rod = (r, len, mat) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 28).rotateZ(Math.PI / 2), mat);   // along x
+  const box = (x, y, z, mat) => new THREE.Mesh(new THREE.BoxGeometry(x, y, z), mat);
+  const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), v3 = (...a) => new THREE.Vector3(...a);
+  const palm = (B, s) => { const m = s === "l" ? 1 : -1, h = B.joint["hand." + s]; return B.at("hand." + s, h.x + 0.012 * m, h.y - 0.095, h.z + 0.022); };
+  let follow = [];
+  function beam(a, b, w, mat) { const d = b.clone().sub(a), m = box(w, d.length(), w, mat); m.position.copy(a).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(Y, d.normalize()); props.add(m); return m; }
+  const build = {
+    barbell(p) {
+      const g = new THREE.Group(); g.add(rod(.014, 1.9, steel));
+      for (const s of [-1, 1]) for (const [x, r] of [[.72, .2], [.77, .2]]) { const d = rod(r, .04, dark); d.position.x = s * x; g.add(d); }
+      props.add(g);
+      follow.push(B => {
+        if (p.at === "hands") { const l = palm(B, "l"), r = palm(B, "r"); g.position.copy(l).add(r).multiplyScalar(.5); g.quaternion.setFromUnitVectors(X, l.sub(r).normalize()); }
+        else if (p.at === "back") g.position.copy(B.at("T1", 0, B.joint.T1.y + .0, B.joint.T1.z - .085));
+        else g.position.copy(B.at("pelvis", 0, B.joint.pelvis.y + .03, .15));
+      });
+    },
+    dumbbell(p) {
+      for (const s of p.hand) {
+        const g = new THREE.Group(); g.add(rod(.014, .2, steel)); for (const x of [-.09, .09]) { const d = rod(.05, .07, dark); d.position.x = x; g.add(d); } props.add(g);
+        // Handle runs across the palm.
+        follow.push(B => { g.position.copy(palm(B, s)); g.quaternion.copy(B["hand." + s].q); });
+      }
+    },
+    bar(p, B) { const y = palm(B, "l").y, m = rod(.017, 1.7, steel); m.position.set(0, y, palm(B, "l").z); props.add(m); for (const x of [-.85, .85]) { const u = box(.06, y, .06, steel); u.position.set(x, y / 2, m.position.z); props.add(u); } },
+    bench(p, B, end) { const t = end.at("T6", 0, end.joint.T6.y, -.13), m = box(1.1, .09, .4, dark); m.position.set(0, t.y - .05, t.z - .02); props.add(m); for (const x of [-.45, .45]) { const l = box(.05, t.y - .09, .3, steel); l.position.set(x, (t.y - .09) / 2, m.position.z); props.add(l); } },
+    hyper(p, B) {
+      // Pad under the hip, plate under the feet, both on the body's line.
+      const hip = B.pelvis.p.clone(), feet = B["foot.l"].p.clone().add(B["foot.r"].p).multiplyScalar(.5), line = hip.clone().sub(feet).normalize();
+      const u = v3(...p.under), lat = u.x !== 0, down = u.clone().addScaledVector(line, -u.dot(line)).normalize(), across = line.clone().cross(down);
+      const frame = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(down, line, across));
+      const at = (d, l, a = 0) => feet.clone().addScaledVector(down, d).addScaledVector(line, l).addScaledVector(across, a), len = hip.distanceTo(feet);
+      const place = (m, p0) => { m.quaternion.copy(frame); m.position.copy(p0); props.add(m); };
+      const gap = lat ? .19 : .15;
+      place(box(.07, .26, .34, dark), at(gap, len - .1));                       // hip pad
+      place(box(.34, .035, .36, dark), at(.03, -.1));                            // foot plate
+      const roller = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, .34, 24).rotateX(Math.PI / 2), dark); place(roller, at(lat ? -.17 : -.12, .07));
+      beam(at(gap + .06, len - .1), at(gap + .02, -.1), .05, steel);
+      const top = at(gap + .06, len * .62), foot0 = at(gap, -.06), dirx = v3(down.x, 0, down.z).normalize();
+      const a = foot0.clone().setY(.03).addScaledVector(dirx, -.12), b = top.clone().setY(.03).addScaledVector(dirx, .35);
+      beam(a, b, .055, steel); beam(top, top.clone().setY(.03).addScaledVector(dirx, .05), .05, steel); beam(foot0, foot0.clone().setY(.03), .05, steel);
+      for (const e of [a, b]) { const m = box(.07, .06, .5, dark); m.position.copy(e); m.quaternion.setFromUnitVectors(X, dirx); props.add(m); }
+      const h = at(gap + .07, len - .22); for (const s of [-1, 1]) beam(h.clone().addScaledVector(across, s * .1), h.clone().addScaledVector(across, s * .1).addScaledVector(dirx, .24), .03, dark);
+    }
+  };
+
+  // ---------------------------------------------------------------- highlighting
+  const byId = Object.fromEntries(clips.map(c => [c.id, c]));
+  const S = { clip: byId[location.hash.slice(1)] || byId[store.get("clip")] || clips[0], mode: store.get("mode") || "muscles", rest: store.get("rest") || "all", line: null, side: "both", view: "best", u: 0, t: 0, playing: !matchMedia("(prefers-reduced-motion: reduce)").matches };
+  const COL = { grey: [.86, .86, .86], bone: [.93, .92, .88], prime: [.86, .27, .17], second: [.95, .63, .55], line: [.13, .4, .86], tissue: [.55, .72, .97] };
+  /** Muscle id -> prime | second, by the same rule as render_exercise.py. */
+  function movers(c) {
+    const train = new Set(c.train.map(t => dirs[t])), assist = new Set(c.assist.map(t => dirs[t])), out = {};
+    for (const m of muscles) for (const [d, role] of m.actions) {
+      if (train.has(d) && role === "prime") out[m.id] = "prime";
+      else if (!out[m.id] && (train.has(d) || (assist.has(d) && role === "prime"))) out[m.id] = "second";
+    }
+    return out;
+  }
+  /** "structure|side" on a line. A crossing station flips the side after it. */
+  function onLine(line, side) {
+    const out = new Set();
+    for (const start of side === "both" ? ["l", "r"] : [side[0]]) for (const path of line.paths) {
+      let s = start; for (const st of path.steps) { if (st.crosses) s = s === "l" ? "r" : "l"; for (const v of st.via || []) out.add(v + "|" + s).add(v + "|"); }
+    }
+    return out;
+  }
+  const lineIds = l => new Set(l.paths.flatMap(p => p.steps.flatMap(s => s.via || [])));
+  const shade = c => c > 0 ? 1 - .6 * Math.min(1, c / 60) : 1 + .15 * Math.min(1, -c / 60);
+  function paint() {
+    const mv = movers(S.clip), track = onLine(S.line, S.side), kind = body.parts.map(([id, , s, layer]) => {
+      const m = S.mode !== "line" && id && mv[id] && (!S.clip.side || !s || s === S.clip.side) ? mv[id] : null;
+      const l = S.mode !== "muscles" && id && track.has(id + "|" + s) ? (layer === "t" ? "tissue" : "line") : null;
+      return m || l || (layer === "b" ? "bone" : "grey");
+    });
+    const show = kind.map((k, i) => { const y = body.parts[i][3]; return k !== "grey" || (S.rest === "all" && y === "m"); });
+    const a = color.array;
+    for (let v = 0; v < nv; v++) { const c = COL[kind[partOf[v]]], k = shade(crease[v]); for (let j = 0; j < 3; j++) a[v * 3 + j] = Math.min(1, c[j] * k); }
+    color.needsUpdate = true;
+    const idx = new Uint32Array(body.parts.reduce((n, p, i) => n + (show[i] ? p[5] * 3 : 0), 0)); let n = 0;
+    body.parts.forEach((p, i) => { if (show[i]) { idx.set(tris.subarray(p[4] * 3, (p[4] + p[5]) * 3), n); n += p[5] * 3; } });
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  }
+
+  // ---------------------------------------------------------------- drawing
+  const renderer = new THREE.WebGLRenderer({ canvas: $("c"), antialias: true, alpha: true, preserveDrawingBuffer: false }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor(0, 0);
+  const camera = new THREE.PerspectiveCamera(30, 1, .05, 50), controls = new THREE.OrbitControls(camera, $("c")); controls.enableDamping = true; controls.enablePan = false; controls.minDistance = .6; controls.maxDistance = 9;
+  // Outlines where depth or surface direction jumps, like the line work in an atlas.
+  const rt = new THREE.WebGLRenderTarget(1, 1); rt.depthTexture = new THREE.DepthTexture(); rt.depthTexture.type = THREE.UnsignedIntType;
+  const nrm = { skin: new THREE.MeshNormalMaterial({ side: THREE.DoubleSide, skinning: true }), hard: new THREE.MeshNormalMaterial({ side: THREE.DoubleSide }) };
+  const edge = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { tN: { value: rt.texture }, tD: { value: rt.depthTexture }, px: { value: new THREE.Vector2() } },
+    vertexShader: "varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}",
+    fragmentShader: `uniform sampler2D tN,tD;uniform vec2 px;varying vec2 u;float lin(vec2 p){float z=texture2D(tD,p).x*2.-1.;return 2.*.05*50./(50.05-z*49.95);}
+      void main(){vec3 n0=texture2D(tN,u).xyz;float d0=lin(u),en=0.,ed=0.;vec2 o[4];o[0]=vec2(px.x,0.);o[1]=-o[0];o[2]=vec2(0.,px.y);o[3]=-o[2];
+      for(int i=0;i<4;i++){en=max(en,distance(texture2D(tN,u+o[i]).xyz,n0));float d=lin(u+o[i]);ed=max(ed,abs(d-d0)/min(d,d0));}
+      gl_FragColor=vec4(vec3(.07),max(smoothstep(.55,.95,en)*.5,smoothstep(.03,.1,ed))*.85);}` });
+  const flat = new THREE.Scene(), flatCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); flat.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), edge));
+  function draw() {
+    const swap = []; scene.traverse(m => { if (m.isMesh) { swap.push([m, m.material]); m.material = m.isSkinnedMesh ? nrm.skin : nrm.hard; } });
+    renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, camera);
+    for (const [m, mat] of swap) m.material = mat;
+    renderer.setRenderTarget(null); renderer.autoClear = true; renderer.render(scene, camera); renderer.autoClear = false; renderer.render(flat, flatCam); renderer.autoClear = true;
+  }
+  const mat = new THREE.Matrix4(), one = v3(1, 1, 1);
+  const opts = c => ({ plant: c.plant, grip: c.grip });
+  function apply() {
+    const B = pose(S.clip.clip, S.u, opts(S.clip));
+    body.rig.forEach((b, i) => { const { q, p, j } = B[b]; bones[i].matrixWorld.compose(p.clone().sub(j.clone().applyQuaternion(q)), q, one); });
+    mesh.skeleton.update(); for (const f of follow) f(B);
+  }
+  let frame = { c: v3(), r: 1 };
+  function look() {
+    const [az, el] = S.view === "best" ? S.clip.view : [+S.view, 4], a = az * Math.PI / 180, e = el * Math.PI / 180;
+    const fit = frame.r / Math.sin(Math.PI / 12) / Math.min(1, camera.aspect);
+    controls.target.copy(frame.c); camera.position.copy(frame.c).add(v3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(fit)); controls.update();
+  }
+  function size() { const r = $("stage").getBoundingClientRect(), pr = renderer.getPixelRatio(); if (!r.width) return; renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); rt.setSize(r.width * pr, r.height * pr); edge.uniforms.px.value.set(1 / r.width, 1 / r.height); look(); }
+
+  // ---------------------------------------------------------------- panel
+  const press = (id, v) => $(id).querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v));
+  const el = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text }, props);
+  function panel() {
+    const mv = movers(S.clip), prime = Object.keys(mv).filter(m => mv[m] === "prime"), M = $("movers"); M.replaceChildren();
+    $("name").textContent = S.clip.name;
+    for (const [k, label, c] of [["prime", "Primary muscles", "--prime"], ["second", "Secondary muscles", "--second"]]) {
+      const ids = Object.keys(mv).filter(m => mv[m] === k); if (!ids.length) continue;
+      const ul = el("ul", ""); for (const m of ids) { const li = el("li", ""), sw = el("i", ""); sw.style.background = `var(${c})`; li.append(sw, names[m]); ul.append(li); } M.append(el("h3", label), ul);
+    }
+    if (!Object.keys(mv).length) M.append(el("p", "AnatomyKit has no muscles recorded for this movement yet, so nothing is highlighted."));
+    const n = l => { const s = lineIds(l); return prime.filter(m => s.has(m)).length; };
+    $("lines").replaceChildren(...[...lines].sort((a, b) => (b.id === S.clip.line) - (a.id === S.clip.line) || n(b) - n(a)).map(l => {
+      const b = el("button", ""); b.append(el("span", l.name), el("small", n(l) ? `${n(l)} of ${prime.length} primary` : "")); b.setAttribute("aria-pressed", l === S.line && S.mode !== "muscles");
+      b.onclick = () => { S.line = l; if (S.mode === "muscles") S.mode = "line"; if (S.mode === "line") S.rest = "only"; refresh(); }; return b;
+    }));
+    press("mode", S.mode); press("rest", S.rest); press("side", S.side); press("view", S.view);
+    document.querySelectorAll("#list button").forEach(b => b.setAttribute("aria-current", b.dataset.id === S.clip.id)); $("pick").value = S.clip.id;
+  }
+  function refresh() { store.set("mode", S.mode); store.set("rest", S.rest); paint(); panel(); }
+  function choose(c) {
+    S.clip = c; S.t = 0; S.u = 0; S.view = "best"; store.set("clip", c.id); history.replaceState(null, "", "#" + c.id);
+    const mv = movers(c), score = l => [...lineIds(l)].filter(m => mv[m] === "prime").length / Math.sqrt(lineIds(l).size);
+    S.line = lines.find(l => l.id === c.line) || [...lines].sort((a, b) => score(b) - score(a))[0]; S.side = c.side ? { l: "left", r: "right" }[c.side] : "both";
+    props.clear(); follow = []; const B = pose(c.clip, c.id.startsWith("back-ext") ? 1 : 0, opts(c)); for (const p of c.props || []) build[p.k](p, B, pose(c.clip, 1, opts(c)));
+    const bb = new THREE.Box3(); for (const u of [0, .5, 1]) { const P = pose(c.clip, u, opts(c)); for (const b of body.rig) bb.expandByPoint(P[b].p); if (follow.length) bb.expandByPoint(P["hand.l"].p.clone().add(v3(.1, .2, 0))); }
+    bb.expandByScalar(.13); const s = bb.getBoundingSphere(new THREE.Sphere()); frame = { c: s.center, r: s.radius * .9 };
+    refresh(); look();
+  }
+  const groups = [...new Set(clips.map(c => c.group))];
+  function list(term = "") {
+    $("list").replaceChildren(...groups.flatMap(g => { const cs = clips.filter(c => c.group === g && c.name.toLowerCase().includes(term.toLowerCase())); return cs.length ? [el("h3", g), ...cs.map(c => { const b = el("button", c.name, { onclick: () => choose(c) }); b.dataset.id = c.id; b.setAttribute("aria-current", c === S.clip); return b; })] : []; }));
+    if (!$("list").children.length) $("list").append(el("p", "No movement matches. Try a joint name, like hip."));
+  }
+  $("pick").append(...groups.map(g => { const og = el("optgroup", "", { label: g }); og.append(...clips.filter(c => c.group === g).map(c => el("option", c.name, { value: c.id }))); return og; }));
+  $("pick").onchange = e => choose(byId[e.target.value]); $("find").oninput = e => list(e.target.value);
+  const seg = (id, f) => $(id).addEventListener("click", e => { const v = e.target.dataset.v; if (v) f(v); });
+  seg("mode", v => { S.mode = v; S.rest = v === "muscles" ? "all" : "only"; refresh(); }); seg("rest", v => { S.rest = v; refresh(); }); seg("side", v => { S.side = v; if (S.mode === "muscles") { S.mode = "line"; S.rest = "only"; } refresh(); }); seg("view", v => { S.view = v; panel(); look(); });
+  const sync = () => $("play").textContent = S.playing ? "Pause" : "Play"; $("play").onclick = () => { S.playing = !S.playing; sync(); };
+  $("scrub").oninput = e => { S.playing = false; sync(); S.u = e.target.value / 1000; S.t = Math.acos(1 - 2 * S.u) / Math.PI; apply(); };
+  addEventListener("hashchange", () => { const c = byId[location.hash.slice(1)]; if (c && c !== S.clip) choose(c); });
+
+  list(); choose(S.clip); sync(); size(); apply(); wait.hidden = true; const ro = new ResizeObserver(size); ro.observe($("stage"));
+  let last = performance.now();
+  requestAnimationFrame(function loop(now) {
+    // Down, a beat, up, a beat.
+    if (S.playing) { S.t = (S.t + (now - last) / 1000 / S.clip.clip.durationSeconds) % 2.3; const x = S.t < 1 ? S.t : S.t < 1.15 ? 1 : S.t < 2.15 ? 2.15 - S.t : 0; S.u = .5 - .5 * Math.cos(Math.PI * x); apply(); $("scrub").value = S.u * 1000; }
+    last = now; controls.update(); draw(); requestAnimationFrame(loop);
+  });
+  window.viewer = { S, choose: id => choose(byId[id]), refresh, look, clips, still: u => { S.playing = false; sync(); S.u = u; apply(); controls.update(); draw(); return $("c").toDataURL("image/png"); } };
+})();}
+</script></body></html>

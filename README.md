@@ -59,3 +59,8 @@ person checks it against the cited source.
   `resolve(_:from:)`. An unknown string resolves to nil; keep it, don't drop it.
 - `Tests/…/LegacyFixtures.swift` freezes every string the apps have shipped.
   Append when an app ships a new one.
+
+## Exercise viewer
+
+`Tools/exercise-viewer` builds a 3D figure that performs any RigKit `RigClip`, coloured by
+primary and secondary movers and by myofascial line. See its README.
