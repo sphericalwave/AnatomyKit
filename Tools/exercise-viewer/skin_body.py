@@ -8,12 +8,13 @@ up to four, by distance to the actual bone surfaces, smoothed along the muscle.
 A muscle may only follow bones its class attaches to: the hands hang beside the
 thighs at rest, and the arms beside the ribs, so distance alone picks wrong.
 
-It also grows the mannequin: a smooth, faceless shell around the muscles, in
-separate pieces so an arm doesn't fuse to the ribs or the legs to each other.
+It also grows the character: one smooth closed skin around the muscles, with
+hair, shorts and shoes marked on it.
 """
 import gzip, json, os, re
 import numpy as np
 from scipy.sparse import coo_matrix, diags
+from scipy.sparse.csgraph import connected_components
 from scipy import ndimage as ndi
 from scipy.spatial import ConvexHull, Delaunay, cKDTree
 from skimage.measure import marching_cubes
@@ -118,55 +119,66 @@ for p in parts:
     W[verts(p)] = full
 
 # ------------------------------------------------------------------ mannequin
+# One closed skin, grown with the arms held out and the legs apart so they don't
+# fuse to the body, then carried back to the rest pose by its own weights.
 VOX = .006
-main = np.array([RIG[i] for i in W.argmax(1)])
-limb = lambda names, s: np.isin(main, [f'{n}.{s}' for n in names])
-ARM = ['shoulder', 'humerus', 'elbow', 'ulna', 'radius', 'roll1', 'roll2']; LEG = ['hip', 'femur', 'patella', 'tibia', 'foot']
-bone_v = np.zeros(len(pos), bool)
-for p in parts: bone_v[verts(p)] = p['layer'] == 'bone'
-head = (main == 'head') & bone_v & (pos[:, 1] > 1.46)
-# Pecs, lats and the cuff reach the arm but belong to the torso: in the arm piece
-# they'd hang off it like a wing.
-arm_v = np.zeros(len(pos), bool)
-for p in parts: arm_v[verts(p)] = bool(re.search(r'deltoid|biceps brachii|triceps|brachialis|brachioradialis|Humerus|intermuscular septum of arm', p['name'], re.I))
-arms = {s: limb(ARM, s) & (arm_v | (pos[:, 1] < 1.18)) & (abs(pos[:, 0]) > .1) for s in 'lr'}
-wrist = {s: J_('LeftHand', '.' + s)[1] for s in 'lr'}
-groups = {'head': head, 'torso': ~arm_v & ~(limb(ARM[1:] + ['hand'], 'l') | limb(ARM[1:] + ['hand'], 'r') | limb(['tibia', 'foot', 'patella'], 'l') | limb(['tibia', 'foot', 'patella'], 'r')) & (pos[:, 1] > .80) & (pos[:, 1] < 1.56) & (abs(pos[:, 0]) < .21)}
-for s in 'lr':
-    groups[f'arm.{s}'] = arms[s]; groups[f'leg.{s}'] = limb(LEG, s) & (pos[:, 1] < .97); groups[f'hand.{s}'] = limb(['hand', 'radius', 'roll2'], s) & (pos[:, 1] < wrist[s] + .05)
-gtri = tri + np.repeat([p['v0'] for p in parts], [p['nt'] for p in parts])[:, None]; mids = pos[gtri].mean(1)
+at = lambda b, s: J_({'arm': 'LeftArm', 'leg': 'LeftUpLeg'}[b], '.' + s)
+def turn(joint, deg):
+    a = np.radians(deg); M = np.eye(4); M[:2, :2] = [[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]; M[:3, 3] = joint - M[:3, :3] @ joint; return M
+STANCE = np.stack([np.eye(4)] * len(RIG))
+for s, m in (('l', 1), ('r', -1)):
+    for b in ['humerus', 'elbow', 'ulna', 'radius', 'roll1', 'roll2', 'hand']: STANCE[idx[f'{b}.{s}']] = turn(at('arm', s), 55 * m)
+    STANCE[idx[f'shoulder.{s}']] = turn(at('arm', s), 27.5 * m)
+    for b in ['femur', 'patella', 'tibia', 'foot']: STANCE[idx[f'{b}.{s}']] = turn(at('leg', s), 12 * m)
+    STANCE[idx[f'hip.{s}']] = turn(at('leg', s), 6 * m)
+def carry(v, w, inverse=False):
+    M = np.einsum('ij,jkl->ikl', w / w.sum(1, keepdims=True), STANCE); M = np.linalg.inv(M) if inverse else M
+    return np.einsum('ikl,il->ik', M[:, :3, :3], v) + M[:, :3, 3]
 def ball(r): g = np.mgrid[-r:r + 1, -r:r + 1, -r:r + 1]; return (g ** 2).sum(0) <= r * r + .5
-def shell(name, sel):
-    pts = np.concatenate([pos[sel], mids[sel[gtri].all(1)]])
-    lo = pts.min(0) - .06; n = np.ceil((pts.max(0) + .06 - lo) / VOX).astype(int); vol = np.zeros(n, bool)
-    kind = name.split('.')[0]
-    if kind == 'head':      # the convex hull has no eye sockets, nose or jaw line
-        c = np.stack(np.meshgrid(*[np.arange(k) for k in n], indexing='ij'), -1).reshape(-1, 3) * VOX + lo
-        vol = (Delaunay(pts[ConvexHull(pts).vertices]).find_simplex(c) >= 0).reshape(n); vol = ndi.binary_dilation(vol, ball(1)); sigma = 3
-    else:
-        vol[tuple(np.floor((pts - lo) / VOX).astype(int).T)] = True
-        close = {'torso': 5, 'arm': 3, 'leg': 4, 'hand': 1}[kind]
-        vol = ndi.binary_dilation(vol, ball(close)); vol = ndi.binary_fill_holes(vol)
-        for ax in range(3):   # cavities open at a cut end: fill slice by slice
-            if ax == 1: vol = np.stack([ndi.binary_fill_holes(vol[:, i]) for i in range(n[1])], 1)
-        vol = ndi.binary_erosion(vol, ball(close - 1)) if close > 1 else vol
-        sigma = {'torso': 2.4, 'arm': 1.6, 'leg': 1.9, 'hand': .8}[kind]
-    v, f, _, _ = marching_cubes(np.pad(ndi.gaussian_filter(vol.astype(np.float32), sigma), 1), .45)
-    v = (v - 1 + .5) * VOX + lo; f = f[:, ::-1]
-    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); adj = coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (len(v),) * 2).tocsr()
-    adj.data[:] = 1; mix = diags(1 / np.maximum(np.asarray(adj.sum(1)).ravel(), 1)) @ adj
-    for k in (.5, -.52) * 8: v = v + k * (mix @ v - v)          # Taubin: smooth without shrinking
-    src = np.flatnonzero(sel); d, nn = cKDTree(pos[src]).query(v, 12); w = 1 / (d + .004) ** 2; w /= w.sum(1, keepdims=True)
-    u = np.einsum('ij,ijk->ik', w, W[src[nn]])
-    if kind == 'head': u[:] = 0; u[:, idx['head']] = 1
-    for _ in range(90 if kind == 'torso' else 18): u = .4 * u + .6 * (mix @ u)
-    return v, f, u
-new = []
-for name, sel in groups.items():
-    v, f, u = shell(name, sel); print('shell', name, len(f), 'tris'); new.append((name, v, f, u))
-for name, v, f, u in new:
-    parts.append(dict(name=name, layer='shell', v0=len(pos), nv=len(v), t0=len(tri), nt=len(f)))
-    pos = np.concatenate([pos, v]); tri = np.concatenate([tri, f]); W = np.concatenate([W, u.astype(np.float32)]); cav = np.concatenate([cav, np.zeros(len(v), np.int8)]); keep = np.r_[keep, np.ones(len(f), bool)]
+
+wide = carry(pos, W); gtri = tri + np.repeat([p['v0'] for p in parts], [p['nt'] for p in parts])[:, None]
+face = (W[:, idx['head']] > .5) | (pos[:, 1] > 1.55)            # jaw and face muscles would flare the neck
+gt = gtri[~face[gtri].any(1)]; pts = np.concatenate([wide[~face], wide[gt].mean(1)] + [(wide[gt[:, a]] + wide[gt[:, b]]) / 2 for a, b in ((0, 1), (1, 2), (2, 0))])
+lo = wide.min(0) - .08; n = np.ceil((wide.max(0) + .08 - lo) / VOX).astype(int); vol = np.zeros(n, bool)
+vol[tuple(np.floor((pts - lo) / VOX).astype(int).T)] = True
+vol = ndi.binary_erosion(ndi.binary_fill_holes(ndi.binary_dilation(vol, ball(4))), ball(3))
+# The head is the hull of the skull: no eye sockets, nose or jaw line.
+skull = np.zeros(len(pos), bool)
+for p in parts: skull[verts(p)] = p['layer'] == 'bone' and p.get('bone') == 'head'
+hull = wide[skull & (pos[:, 1] > 1.49)]
+c = np.stack(np.meshgrid(*[np.arange(k) for k in n], indexing='ij'), -1).reshape(-1, 3) * VOX + lo; near = (c > hull.min(0)).all(1) & (c < hull.max(0)).all(1)
+inside = (((c - [0, 1.572, .018]) / [.066, .076, .080]) ** 2).sum(1) < 1       # rounder jaw
+inside[near] = Delaunay(hull[ConvexHull(hull).vertices]).find_simplex(c[near]) >= 0
+soft = ndi.gaussian_filter(vol.astype(np.float32), 2.2); hs = ndi.gaussian_filter(ndi.binary_dilation(inside.reshape(n), ball(1)).astype(np.float32), 3.2)
+v, f, _, _ = marching_cubes(ndi.gaussian_filter(np.maximum(soft, hs), 1), .45)
+v = (v + .5) * VOX + lo; f = f[:, ::-1]
+e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]); adj = coo_matrix((np.ones(len(e) * 2), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (len(v),) * 2).tocsr()
+_, lab = connected_components(adj); big = np.bincount(lab).argmax(); f = f[lab[f[:, 0]] == big]         # drop inner bubbles
+adj.data[:] = 1; mix = diags(1 / np.maximum(np.asarray(adj.sum(1)).ravel(), 1)) @ adj
+for k in (.5, -.52) * 14: v = v + k * (mix @ v - v)             # Taubin: smooth without shrinking
+d, nn = cKDTree(wide).query(v, 16); w = 1 / (d + .006) ** 2; w /= w.sum(1, keepdims=True)
+u = np.einsum('ij,ijk->ik', w, W[nn])
+for _ in range(40): u = .4 * u + .6 * (mix @ u)
+def normals(v):
+    m = np.zeros_like(v); fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+    for k in range(3): np.add.at(m, f[:, k], fn)
+    return m / (np.linalg.norm(m, axis=1, keepdims=True) + 1e-12)
+open_v, back = v, np.linalg.inv(np.einsum('ij,jkl->ikl', u / u.sum(1, keepdims=True), STANCE)); v = carry(v, u, True)
+ramp = lambda d: np.clip(d / .012, -1, 1)
+arm = u[:, [idx[f'{b}.{s}'] for s in 'lr' for b in ['shoulder', 'humerus', 'elbow', 'ulna', 'radius', 'roll1', 'roll2', 'hand']]].sum(1)
+# What each point wears, kept in the crease channel: 64 and up hair, -64 and down shorts or shoes.
+hair = np.where(v[:, 1] > 1.5, ramp(v[:, 1] - (1.607 + .62 * v[:, 2] + .22 * v[:, 0] + .006 * np.sin(v[:, 0] * 110))), -1)
+cloth = np.maximum(np.where(arm < .3, ramp(np.minimum(v[:, 1] - .60, .985 - v[:, 1])), -1), ramp(.085 + .12 * np.clip(-v[:, 2], 0, .1) - v[:, 1]))
+# Normals too come from the open pose: at rest the armpit is folded shut.
+grow = normals(open_v) * (.017 * np.clip(hair * .5 + .5, 0, 1) + .006 * np.clip(cloth * .5 + .5, 0, 1))[:, None]
+v = v + np.einsum('ikl,il->ik', back[:, :3, :3], grow); nrm = np.einsum('ikl,il->ik', back[:, :3, :3], normals(open_v + grow))
+nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
+wear = np.where(hair > -1, 64 + 63 * hair, np.where(cloth > -1, -64 - 63 * cloth, 0)).round().astype(np.int8)
+hand = u[:, [idx['hand.l'], idx['hand.r']]].sum(1); where = np.where(v[f].mean(1)[:, 1] > 1.5, 0, np.where(hand[f].mean(1) > .5, 1, 2))
+v0 = len(pos)
+for k, name in enumerate(['head', 'hand', 'body']):            # same points, so no seam between them
+    parts.append(dict(name=name, layer='shell', v0=v0, nv=len(v), t0=len(tri), nt=int((where == k).sum()))); tri = np.concatenate([tri, f[where == k]])
+print('skin', len(f), 'tris'); pos = np.concatenate([pos, v]); W = np.concatenate([W, u.astype(np.float32)]); cav = np.concatenate([cav, wear]); keep = np.r_[keep, np.ones(len(f), bool)]
 
 top = np.argsort(-W, 1)[:, :4]; wv = np.take_along_axis(W, top, 1); wv /= wv.sum(1, keepdims=True)
 wq = np.round(wv * 255).astype(int); wq[:, 0] += 255 - wq.sum(1)
@@ -181,7 +193,8 @@ for p in parts:
 tri = (tri + np.repeat([p['v0'] for p in parts], [p['nt'] for p in parts])[:, None])[keep]
 lo, hi = pos.min(0), pos.max(0)
 blob = (np.round((pos - lo) / (hi - lo) * 65535).astype('<u2').tobytes() + tri.astype('<u4').tobytes()
-        + top.astype(np.uint8).tobytes() + np.clip(wq, 0, 255).astype(np.uint8).tobytes() + cav.tobytes())
+        + top.astype(np.uint8).tobytes() + np.clip(wq, 0, 255).astype(np.uint8).tobytes() + cav.tobytes()
+        + np.round(nrm * 127).astype(np.int8).tobytes())          # skin only: its points come last
 open(OUT + 'body.bin', 'wb').write(gzip.compress(blob, 9))
 
 # Joint centres, from the rig's rest pose.

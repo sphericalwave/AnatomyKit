@@ -35,14 +35,15 @@ down) and `props`. `clip` in the output is a plain `RigClip`, so an exercise's
 
 ## Look
 
-A smooth, faceless mannequin in a dark studio: primary red, secondary amber, line cyan.
-`skin_body.py` grows the mannequin around the muscles, in pieces, so it moves on the same
-bones. Its surface clears where a highlighted muscle lies just beneath and fogs with depth.
-"All muscles" and "Skeleton" show the anatomy itself.
+A friendly cartoon athlete in a bright room, so nothing reads as a cadaver: primary red,
+secondary amber, line blue. `skin_body.py` grows one closed skin around the muscles, with the
+arms held out and legs apart so nothing fuses, and marks hair, shorts and shoes on it.
+In the viewer, highlighted muscles are drawn to a side image and the skin picks them up as
+soft-edged paint; deeper ones are fainter. "All muscles" and "Skeleton" show the anatomy.
 
 ## Limits
 
-- With the arms overhead or behind the head, a small seam shows at the mannequin's armpit.
+- Paint edges are softened by about a centimetre. Use "All muscles" for exact outlines.
 - Muscles stretch and bend but don't bulge. Fingers don't grip.
 - The obliques' flat tendons are trimmed where they cover the rectus abdominis.
 - Movement poses are hand-authored, and muscle roles and lines are `reviewed: false`.

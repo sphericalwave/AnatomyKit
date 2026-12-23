@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Exercise anatomy viewer</title>
-<meta name="claude:search" content="A 3D anatomical figure that performs exercises and single joint movements in a loop. Pick a movement, turn the figure, and switch between primary and secondary muscles, the myofascial lines (Anatomy Trains), or both. Dark studio, smooth faceless mannequin with glowing red, amber and cyan highlights.">
+<meta name="claude:search" content="A 3D anatomical figure that performs exercises and single joint movements in a loop. Pick a movement, turn the figure, and switch between primary and secondary muscles, the myofascial lines (Anatomy Trains), or both. Bright, friendly cartoon athlete with muscles painted red, amber and blue.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,400..800&display=swap">
 <style>
-:root{color-scheme:dark;--bg:#0e1016;--ink:#f3f4f7;--soft:#a3a9b8;--rule:#262a36;--fill:#1a1d27;
---prime:#ff4d3d;--second:#ffb03a;--line:#22c7ff;--tissue:#a5ebff}
+:root{color-scheme:light;--bg:#fdfaf5;--ink:#26304a;--soft:#667089;--rule:#e9e2d6;--fill:#f3ede2;
+--prime:#f4503c;--second:#ffb224;--line:#2f7df6;--tissue:#8fbcff}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Archivo,system-ui,sans-serif;overflow-x:clip}
@@ -23,7 +23,7 @@ nav button{display:block;width:100%;text-align:left;padding:10px;border-radius:8
 nav button:hover{background:var(--fill)}nav button[aria-current=true]{background:var(--ink);color:var(--bg)}
 #pick{display:none}
 section{position:relative;display:flex;flex-direction:column}
-#stage{position:relative;flex:1;min-height:0;background:radial-gradient(90% 75% at 50% 42%,#343b52 0,#1b1f2d 55%,#0e1016 100%)}
+#stage{position:relative;flex:1;min-height:0;background:radial-gradient(85% 75% at 50% 45%,#e9f7f4 0,#cdebe7 60%,#b4dedb 100%)}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft);background:var(--bg)}#wait[hidden]{display:none}
 .bar{display:flex;gap:10px;align-items:center;padding:10px 16px;flex-wrap:wrap}
@@ -34,7 +34,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 ul{list-style:none;margin:0;padding:0}li{padding:3px 0;display:flex;gap:9px;align-items:baseline}
 i{flex:none;width:12px;height:12px;border-radius:3px;display:inline-block;transform:translateY(1px)}
 #lines button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:9px 10px;border-radius:8px;min-height:40px;align-items:center}
-#lines button:hover{background:var(--fill)}#lines button[aria-pressed=true]{background:var(--line);color:#04141b}#lines button[aria-pressed=true] small{color:#04141b}
+#lines button:hover{background:var(--fill)}#lines button[aria-pressed=true]{background:var(--line);color:#fff}#lines button[aria-pressed=true] small{color:#fff}
 #lines small{white-space:nowrap}
 footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--rule)}
 @media(max-width:1000px){html,body{height:auto}main{grid-template-columns:minmax(0,1fr);height:auto}nav{border:0;padding:14px 16px 4px}nav #list,nav #find{display:none}#pick{display:block}h1{margin-bottom:8px}#stage{height:min(62vh,115vw,680px);flex:none}aside{border:0;border-top:1px solid var(--rule)}}
@@ -72,32 +72,27 @@ footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--rule)}
   const nv = body.verts, nt = body.tris, q16 = new Uint16Array(buf, 0, nv * 3), pos = new Float32Array(nv * 3);
   for (let i = 0; i < nv * 3; i++) pos[i] = body.lo[i % 3] + q16[i] / 65535 * (body.hi[i % 3] - body.lo[i % 3]);
   let o = nv * 6; const tris = new Uint32Array(buf.slice(o, o + nt * 12)); o += nt * 12;
-  const bi = new Uint8Array(buf, o, nv * 4); o += nv * 4; const bw = new Uint8Array(buf, o, nv * 4); o += nv * 4; const crease = new Int8Array(buf, o, nv);
+  const bi = new Uint8Array(buf, o, nv * 4); o += nv * 4; const bw = new Uint8Array(buf, o, nv * 4); o += nv * 4; const crease = new Int8Array(buf, o, nv), skinN = new Int8Array(buf, o + nv);
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(tris, 1)); geo.computeVertexNormals();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setIndex(new THREE.BufferAttribute(tris, 1)); geo.computeVertexNormals(); geo.attributes.normal.array.set(Float32Array.from(skinN, x => x / 127), nv * 3 - skinN.length);
   geo.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint16Array(bi), 4)); geo.setAttribute("skinWeight", new THREE.BufferAttribute(new Float32Array(bw).map(x => x / 255), 4));
   const color = new THREE.BufferAttribute(new Float32Array(nv * 3), 3); geo.setAttribute("color", color);
   const partOf = new Uint16Array(nv); body.parts.forEach((p, k) => { for (let i = p[4] * 3; i < (p[4] + p[5]) * 3; i++) partOf[tris[i]] = k; });
 
-  const hot = new THREE.BufferAttribute(new Float32Array(nv), 1); geo.setAttribute("hot", hot);
+  geo.setAttribute("wear", new THREE.BufferAttribute(new Float32Array(crease), 1));
   const faceOrHand = body.parts.map(p => { let y = 0, x = 0; for (let i = p[4] * 3; i < (p[4] + p[5]) * 3; i++) { y += pos[tris[i] * 3 + 1]; x += Math.abs(pos[tris[i] * 3]); } const n = p[5] * 3 || 1; return y / n > 1.5 || (x / n > .2 && y / n < .88); });
   const scene = new THREE.Scene();
-  // One look for everything: soft key light from the upper left, cool bounce,
-  // bright rim. `glow` lifts highlighted muscles; the shell clears where one
-  // lies just under it, and fogs over with depth.
-  const LIGHT = `vec3 lit(vec3 c, vec3 n, vec3 v, float glow, float rim) {
-      float k = .5 + .5 * dot(n, normalize(vec3(-.55, .75, .55))), f = pow(1. - max(dot(n, v), 0.), 2.6);
-      vec3 h = normalize(normalize(vec3(-.55, .75, .55)) + v);
-      vec3 o = c * mix(vec3(.16, .18, .30), vec3(1.12, 1.08, 1.04), k * k) + c * .35 * max(dot(n, normalize(vec3(.8, -.1, .3))), 0.) * vec3(.5, .65, 1.);
-      o = mix(o, c * (.72 + .5 * k), glow) + pow(max(dot(n, h), 0.), 42.) * .22;
-      return o + f * rim * mix(vec3(.55, .72, 1.), c * 1.3 + .12, glow) * (.45 + .55 * smoothstep(-.3, .9, n.y + abs(n.x) * .5));
+  // One look for everything: bright, soft, warm light with no dark side.
+  const LIGHT = `vec3 lit(vec3 c, vec3 n, vec3 v, float gloss) {
+      vec3 key = normalize(vec3(-.45, .8, .6)); float k = smoothstep(-.75, .95, dot(n, key)), f = pow(1. - max(dot(n, v), 0.), 3.);
+      return c * mix(vec3(.70, .64, .74), vec3(1.05, 1.03, 1.), k) + pow(max(dot(n, normalize(key + v)), 0.), 28.) * gloss + f * .10;
     }`;
-  const VERT = `attribute float hot; varying vec3 vN, vP, vC; varying float vH;
+  const VERT = `attribute float wear; varying vec3 vN, vP, vC, vR; varying float vW;
     #include <common>
     #include <skinning_pars_vertex>
     uniform vec3 tone; uniform float own;
     void main() {
-      vC = mix(tone, color, own); vH = hot * own;
+      vC = mix(tone, color, own); vW = wear; vR = position;
       #include <beginnormal_vertex>
       #include <skinbase_vertex>
       #include <skinnormal_vertex>
@@ -108,36 +103,57 @@ footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--rule)}
       vN = transformedNormal; vP = -mvPosition.xyz;
     }`;
   const solid = (tone, skinning) => new THREE.ShaderMaterial({ vertexColors: true, skinning: !!skinning, side: THREE.DoubleSide, uniforms: { tone: { value: new THREE.Color(tone || 0) }, own: { value: skinning ? 1 : 0 } }, vertexShader: VERT,
-    fragmentShader: `varying vec3 vN, vP, vC; varying float vH; ${LIGHT}
-      void main() { vec3 v = normalize(vP), n = normalize(vN); if (dot(n, v) < 0.) n = -n; gl_FragColor = vec4(lit(vC, n, v, vH * .75, .55), 1.); }` });
+    fragmentShader: `varying vec3 vN, vP, vC; ${LIGHT}
+      void main() { vec3 v = normalize(vP), n = normalize(vN); if (dot(n, v) < 0.) n = -n; gl_FragColor = vec4(lit(vC, n, v, .10), 1.); }` });
   const mesh = new THREE.SkinnedMesh(geo, solid(0, true));
   mesh.frustumCulled = false;
   const bones = body.rig.map(() => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; return b; });
   const skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4()));
   mesh.bind(skeleton, new THREE.Matrix4()); scene.add(mesh);
-  // The mannequin shares the body's vertices with its own triangles. A depth
-  // pass first, so only its front surface is ever drawn.
-  const heat = new THREE.WebGLRenderTarget(1, 1); heat.depthTexture = new THREE.DepthTexture(); heat.depthTexture.type = THREE.UnsignedIntType;
+  // The character shares the body's points with its own triangles. Highlighted
+  // muscles are drawn flat to a side image first; the skin then picks them up as
+  // soft-edged paint, so no bare muscle or fibre ever shows.
+  const heat = new THREE.WebGLRenderTarget(1, 1, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); heat.depthTexture = new THREE.DepthTexture(); heat.depthTexture.type = THREE.UnsignedIntType;
+  const flat = new THREE.ShaderMaterial({ vertexColors: true, skinning: true, side: THREE.DoubleSide, uniforms: { tone: { value: new THREE.Color(0) }, own: { value: 1 } }, vertexShader: VERT, fragmentShader: "varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.); }" });
   const shellGeo = new THREE.BufferGeometry(); for (const k in geo.attributes) shellGeo.setAttribute(k, geo.attributes[k]);
-  const shellFront = new THREE.MeshBasicMaterial({ skinning: true, colorWrite: false });
-  const shellSkin = new THREE.ShaderMaterial({ skinning: true, transparent: true, depthFunc: THREE.LessEqualDepth, vertexColors: true, vertexShader: VERT,
-    uniforms: { tone: { value: new THREE.Color(0x9aa6c4) }, own: { value: 0 }, tH: { value: heat.depthTexture }, res: { value: new THREE.Vector2() } },
-    fragmentShader: `uniform sampler2D tH; uniform vec2 res; varying vec3 vN, vP, vC; varying float vH; ${LIGHT}
+  const shellSkin = new THREE.ShaderMaterial({ skinning: true, vertexColors: true, vertexShader: VERT,
+    uniforms: { tone: { value: new THREE.Color(0xf8e6d6) }, own: { value: 0 }, tC: { value: heat.texture }, tH: { value: heat.depthTexture }, res: { value: new THREE.Vector2() } },
+    fragmentShader: `uniform sampler2D tC, tH; uniform vec2 res; varying vec3 vN, vP, vC, vR; varying float vW; ${LIGHT}
       float far(float z) { return 2. * .05 * 50. / (50.05 - (z * 2. - 1.) * 49.95); }
+      float blob(vec2 p, vec2 c, vec2 r) { float d = length((p - c) / r); return 1. - smoothstep(1. - fwidth(d), 1. + fwidth(d), d); }
+      float over(float x) { return smoothstep(-fwidth(x), fwidth(x), x); }
       void main() {
-        vec3 v = normalize(vP), n = normalize(vN); if (dot(n, v) < 0.) n = -n;
-        float under = far(texture2D(tH, gl_FragCoord.xy / res).x) - vP.z, edge = pow(1. - max(dot(n, v), 0.), 2.);
-        float a = mix(.10, .97, smoothstep(.02, .17, under)); gl_FragColor = vec4(lit(vC, n, v, 0., .5), max(a, edge * .75));
+        vec3 v = normalize(vP), n = normalize(vN), c = vC; if (dot(n, v) < 0.) n = -n;
+        c = mix(c, vR.y > .3 ? vec3(.22, .31, .52) : vec3(1., .99, .97), over(-vW - 64.));
+        if (vR.y < .3) c = mix(c, vec3(.22, .31, .52), over(.022 - vR.y));                 // soles
+        c = mix(c, vec3(.33, .22, .20), over(vW - 64.));                                       // hair
+        { float face = step(.03, vR.z) * step(1.5, vR.y);                                                         // a small calm face
+          vec2 q = vec2(abs(vR.x), vR.y); vec3 ink = vec3(.20, .16, .22);
+          c = mix(c, vec3(.98, .70, .62), .55 * face * (1. - smoothstep(.3, 1., length((q - vec2(.043, 1.565)) / vec2(.017, .012)))));
+          c = mix(c, ink, face * blob(q, vec2(.027, 1.592), vec2(.0058, .0085)));
+          float s = 1.546 + 14. * vR.x * vR.x; c = mix(c, ink, face * over(.0019 - abs(vR.y - s)) * over(.017 - q.x));
+        }
+        // Paint: average the muscles around this point, about a centimetre wide.
+        float px = .012 * res.y / (.5359 * vP.z), sum = 0., w = 0.; vec3 col = vec3(0.);
+        for (int i = 0; i < 24; i++) {
+          float a = float(i) * 2.39996, r = sqrt((float(i) + .5) / 24.); vec2 at = (gl_FragCoord.xy + px * r * vec2(cos(a), sin(a))) / res;
+          vec4 t = texture2D(tC, at); if (t.a < .5) continue;
+          float under = far(texture2D(tH, at).x) - vP.z, k = under < -.06 ? 0. : mix(1., .5, smoothstep(.045, .075, under)) * (1. - smoothstep(.10, .15, under));
+          sum += k; col += t.rgb * k; w += step(.02, k);
+        }
+        if (vR.y > 1.5 && vW < 40.) w *= 1. - smoothstep(-.03, .0, vR.z) * smoothstep(1.505, 1.525, vR.y);      // never on the face
+        if (w > 0.) c = mix(c, col / max(sum, 1e-4), smoothstep(.34, .54, w / 24.) * sum / w * .96);
+        gl_FragColor = vec4(lit(c, n, v, .07), 1.);
       }` });
-  const shell = [shellFront, shellSkin].map((m, i) => { const x = new THREE.SkinnedMesh(shellGeo, m); x.frustumCulled = false; x.renderOrder = 5 + i; x.bind(skeleton, new THREE.Matrix4()); scene.add(x); return x; });
+  const shell = new THREE.SkinnedMesh(shellGeo, shellSkin); shell.frustumCulled = false; shell.bind(skeleton, new THREE.Matrix4()); scene.add(shell);
   // Soft shadow on the floor, sized to the movement in choose().
   { const c = Object.assign(document.createElement("canvas"), { width: 256, height: 256 }), g = c.getContext("2d"), r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    r.addColorStop(0, "rgba(5,6,12,.7)"); r.addColorStop(.45, "rgba(5,6,12,.32)"); r.addColorStop(1, "rgba(5,6,12,0)"); g.fillStyle = r; g.fillRect(0, 0, 256, 256);
+    r.addColorStop(0, "rgba(30,80,90,.38)"); r.addColorStop(.45, "rgba(30,80,90,.16)"); r.addColorStop(1, "rgba(30,80,90,0)"); g.fillStyle = r; g.fillRect(0, 0, 256, 256);
     const f = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); f.position.y = -.004; f.renderOrder = -1; f.name = "floor"; scene.add(f); }
   const pose = makePoser(body);
 
   // ---------------------------------------------------------------- props
-  const steel = solid(0x7f8798), dark = solid(0x2a2e3b), props = new THREE.Group(); scene.add(props);
+  const steel = solid(0xc3ccd6), dark = solid(0x46557a), props = new THREE.Group(); scene.add(props);
   const rod = (r, len, mat) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 28).rotateZ(Math.PI / 2), mat);   // along x
   const box = (x, y, z, mat) => new THREE.Mesh(new THREE.BoxGeometry(x, y, z), mat);
   const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), v3 = (...a) => new THREE.Vector3(...a);
@@ -187,7 +203,7 @@ footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--rule)}
   // ---------------------------------------------------------------- highlighting
   const byId = Object.fromEntries(clips.map(c => [c.id, c]));
   const S = { clip: byId[location.hash.slice(1)] || byId[store.get("clip")] || clips[0], mode: store.get("mode") || "muscles", rest: ["figure", "muscles", "bones"].includes(store.get("rest")) ? store.get("rest") : "figure", line: null, side: "both", view: "best", u: 0, t: 0, playing: !matchMedia("(prefers-reduced-motion: reduce)").matches };
-const COL = { grey: [.50, .54, .66], bone: [.70, .73, .82], prime: [1, .22, .16], second: [1, .64, .16], line: [.08, .70, 1], tissue: [.55, .88, 1], shell: [.6, .65, .77] };
+  const COL = { grey: [.93, .82, .76], bone: [.97, .94, .88], prime: [.96, .31, .23], second: [1, .70, .14], line: [.18, .49, .96], tissue: [.50, .72, 1], shell: [1, 1, 1] };
   /** Muscle id -> prime | second, by the same rule as render_exercise.py. */
   function movers(c) {
     const train = new Set(c.train.map(t => dirs[t])), assist = new Set(c.assist.map(t => dirs[t])), out = {};
@@ -213,15 +229,14 @@ const COL = { grey: [.50, .54, .66], bone: [.70, .73, .82], prime: [1, .22, .16]
       const l = S.mode !== "muscles" && id && track.has(id + "|" + s) ? (layer === "t" ? "tissue" : "line") : null;
       return m || l || { b: "bone", s: "shell" }[layer] || "grey";
     });
-    // No skull or bare face outside the skeleton view: the mannequin's smooth
-    // head and hands stand in for them.
+    // No skull or bare face outside the skeleton view: the character's head and
+    // hands stand in for them.
     const lit = k => k !== "grey" && k !== "bone" && k !== "shell", st = S.rest;
     const show = kind.map((k, i) => { const y = body.parts[i][3]; return lit(k) || (y === "b" && st === "bones") || (y === "m" && st === "muscles" && !faceOrHand[i]); });
     const skin = body.parts.map(p => p[3] === "s" && (st === "figure" || (st === "muscles" && /head|hand/.test(p[1]))));
     const a = color.array;
-    for (let v = 0; v < nv; v++) { const c = COL[kind[partOf[v]]], k = shade(crease[v]); for (let j = 0; j < 3; j++) a[v * 3 + j] = Math.min(1, c[j] * k); }
-    for (let v = 0; v < nv; v++) hot.array[v] = lit(kind[partOf[v]]) ? 1 : 0;
-    color.needsUpdate = hot.needsUpdate = true;
+    for (let v = 0; v < nv; v++) { const c = COL[kind[partOf[v]]], k = S.rest === "figure" ? 1 : shade(crease[v]); for (let j = 0; j < 3; j++) a[v * 3 + j] = Math.min(1, c[j] * k); }
+    color.needsUpdate = true;
     const pick = on => { const out = new Uint32Array(body.parts.reduce((n, p, i) => n + (on[i] ? p[5] * 3 : 0), 0)); let n = 0; body.parts.forEach((p, i) => { if (on[i]) { out.set(tris.subarray(p[4] * 3, (p[4] + p[5]) * 3), n); n += p[5] * 3; } }); return new THREE.BufferAttribute(out, 1); };
     geo.setIndex(pick(show)); shellGeo.setIndex(pick(skin));
   }
@@ -230,12 +245,13 @@ const COL = { grey: [.50, .54, .66], bone: [.70, .73, .82], prime: [1, .22, .16]
   const renderer = new THREE.WebGLRenderer({ canvas: $("c"), antialias: true, alpha: true, preserveDrawingBuffer: false }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setClearColor(0, 0);
   const camera = new THREE.PerspectiveCamera(30, 1, .05, 50), controls = new THREE.OrbitControls(camera, $("c")); controls.enableDamping = true; controls.enablePan = false; controls.minDistance = .6; controls.maxDistance = 9;
   const hidden = scene.children.filter(c => c !== mesh);
+  const bare = mesh.material;
   function draw() {
-    // What lies under the shell, and how deep.
-    const was = hidden.map(c => c.visible); hidden.forEach(c => c.visible = false);
-    renderer.setRenderTarget(heat); renderer.clear(); renderer.render(scene, camera);
-    hidden.forEach((c, i) => c.visible = was[i]);
-    renderer.setRenderTarget(null); renderer.render(scene, camera);
+    const was = hidden.map(c => c.visible), fig = S.rest === "figure";
+    if (fig) { hidden.forEach(c => c.visible = false); mesh.material = flat; }
+    renderer.setRenderTarget(heat); renderer.clear(); if (fig) renderer.render(scene, camera);
+    hidden.forEach((c, i) => c.visible = was[i]); mesh.material = bare; mesh.visible = !fig;
+    renderer.setRenderTarget(null); renderer.render(scene, camera); mesh.visible = true;
   }
   const mat = new THREE.Matrix4(), one = v3(1, 1, 1);
   const opts = c => ({ plant: c.plant, grip: c.grip });
